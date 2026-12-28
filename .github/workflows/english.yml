@@ -1,0 +1,58 @@
+name: english
+
+# What agents write on GitHub is in English: pull requests, issues and
+# comments. GitHub marks what an app wrote through a person's account
+# (performed_via_github_app); what people write is not looked at. German makes
+# the run fail, and an issue or a comment gets a hint too.
+#
+# .github/english.mjs is a copy of scripts/english.mjs in
+# feduxnet/planner-apps-foundation, where its test is.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  english:
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+      (github.event_name == 'issue_comment' && github.event.comment.performed_via_github_app) ||
+      (github.event_name == 'issues' && github.event.issue.performed_via_github_app))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number || github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is it in English?
+        # The text is read from the event: it reaches neither a command nor the log.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$(gh api "$ISSUE" --jq '.performed_via_github_app != null')" != true ]; then
+            echo "not by an agent"
+            exit 0
+          fi
+          if node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const { notEnglish } = await import(process.cwd() + "/.github/english.mjs");
+            const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+            const { title, body } = event.comment ?? event.pull_request ?? event.issue;
+            process.exit(notEnglish(`${title ?? ""}\n${body ?? ""}`) ? 3 : 0);
+          '; then exit 0; else [ $? = 3 ] || exit 1; fi
+          hint="An agent wrote this, and it is not in English. What agents write on GitHub is in English, in whatever language they were asked. German labels and texts may be quoted."
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then gh api -X POST "$ISSUE/comments" -f body="$hint" > /dev/null; fi
+          echo "::error::$hint"
+          exit 1
