@@ -197,6 +197,8 @@ make deploy                                    # = bin/docker/deploy: docker pus
 
 ## Communication Defaults
 
+- Write everything on GitHub in English: pull requests, issues, comments and
+  reviews, in whatever language the human partner speaks to you.
 - Never start responses with preamble, affirmations, or restatements of the
   human partner's question.
 - Go directly to the answer.
